@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>간단한 테트리스</title>
+<meta name="claude:search" content="브라우저에서 바로 즐기는 간단한 테트리스 블록 쌓기 게임입니다. 떨어지는 블록을 움직이고 회전해 가로줄을 채우면 줄이 사라지고 점수가 오릅니다. 어두운 아케이드 게임기 느낌의 화면에 다음 블록, 홀드, 점수, 레벨이 표시되고 키보드와 터치 버튼으로 조작합니다. 고전 퍼즐 게임, 블록 퍼즐, 테트로미노 게임.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 밤의 오락실, 장난스럽지만 깔끔하게
+   IDEA: 손에 쥐는 휴대용 게임기 — 화면이 주인공, 양옆에 작은 계기판
+   PICTURE: 게임 보드 자체가 첫 화면의 그림, 빛나는 블록과 그림자 블록
+   COLOUR and TYPE: 짙은 남보라 바탕, 고전 7색 블록, 강조는 노랑 / Silkscreen 숫자 + Noto Sans KR
+   LAYOUT: 작은 제목, 가운데 보드, 옆 패널(다음·홀드·점수), 600px 이하에서는 패널이 위, 터치 버튼이 아래 */
+:root{color-scheme:dark;--bg:#14122b;--case:#221f45;--case2:#2d2958;--ink:#f1efff;--dim:#a9a4d6;--acc:#ffd84a;--well:#0b0a1c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#2b2766 0%,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.px{font-family:Silkscreen,"Noto Sans KR",monospace}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:900px;margin:0 auto;padding:20px max(4vw,12px) 32px}
+h1{font:900 clamp(26px,5vw,40px)/1.05 "Noto Sans KR",sans-serif;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--dim);margin:0 0 18px;font-size:15px}
+.console{display:grid;grid-template-columns:minmax(0,auto) 200px;gap:18px;justify-content:center;align-items:start;background:linear-gradient(160deg,var(--case2),var(--case));border-radius:28px;padding:18px;box-shadow:0 2px 0 #3d3878 inset,0 24px 60px #0008}
+.screen{position:relative;border-radius:14px;padding:8px;background:#06050f;box-shadow:0 0 0 3px #3a3570,0 0 40px #5b4bff33}
+#board{display:block;height:min(68vh,620px);aspect-ratio:1/2;width:auto;max-width:100%;border-radius:8px;background:var(--well)}
+.side{display:grid;gap:12px}
+.card{background:#0003;border-radius:14px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px;color:var(--dim);font-weight:700}
+.mini{display:block;width:100%;height:auto;aspect-ratio:4/3}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat b{display:block;font-size:22px;line-height:1.1;color:var(--acc)}
+.stat span{font-size:13px;color:var(--dim)}
+.stat.wide{grid-column:1/-1}
+.btn{min-height:44px;border:0;border-radius:12px;padding:8px 14px;background:var(--acc);color:#1b1640;font-weight:900;cursor:pointer;box-shadow:0 4px 0 #b8941a}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 #b8941a}
+.btn.ghost{background:#ffffff14;color:var(--ink);box-shadow:0 4px 0 #0006}
+.btn:focus-visible,.pad button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.overlay{position:absolute;inset:8px;border-radius:8px;display:grid;place-content:center;gap:12px;text-align:center;background:#0b0a1cd9;backdrop-filter:blur(2px);padding:16px}
+.overlay[hidden]{display:none}
+.overlay h3{margin:0;font-size:clamp(22px,4vw,30px);line-height:1.1}
+.overlay p{margin:0;color:var(--dim);font-size:15px}
+.keys{font-size:13px;color:var(--dim);line-height:1.7}
+.keys kbd{font:700 12px/1 Silkscreen,monospace;background:#ffffff1a;border-radius:6px;padding:3px 6px;color:var(--ink)}
+.pad{display:none;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.pad button{min-height:56px;border:0;border-radius:14px;background:#ffffff14;font-size:20px;font-weight:900;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.pad button.big{background:var(--acc);color:#1b1640}
+.pad .lbl{display:block;font-size:11px;font-weight:700;opacity:.8}
+@media (hover:none),(max-width:700px){.pad{display:grid}}
+@media(max-width:600px){
+  .console{grid-template-columns:1fr;padding:12px;gap:12px}
+  .side{order:-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .side .keys,.side .row{display:none}
+  .stats{grid-template-columns:1fr}.stat b{font-size:17px}
+  .card{padding:8px}
+  #board{height:min(58vh,560px);margin:0 auto}
+}
+</style>
+<div class="wrap">
+  <h1>간단한 테트리스</h1>
+  <p class="sub">블록을 돌리고 쌓아서 가로줄을 꽉 채우면 줄이 사라져요.</p>
+
+  <div class="console">
+    <div class="screen">
+      <canvas id="board" width="300" height="600" aria-label="테트리스 게임 보드"></canvas>
+      <div class="overlay" id="ov">
+        <h3 id="ovT">테트리스</h3>
+        <p id="ovP">준비되면 시작을 누르세요</p>
+        <div><button class="btn" id="ovB">시작하기</button></div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card"><h2>다음</h2><canvas class="mini" id="next" width="120" height="90"></canvas></div>
+      <div class="card"><h2>홀드</h2><canvas class="mini" id="hold" width="120" height="90"></canvas></div>
+      <div class="card stats">
+        <div class="stat wide"><span>점수</span><b class="px" id="sc">0</b></div>
+        <div class="stat"><span>레벨</span><b class="px" id="lv">1</b></div>
+        <div class="stat"><span>줄</span><b class="px" id="ln">0</b></div>
+        <div class="stat wide"><span>최고 점수</span><b class="px" id="hi">0</b></div>
+      </div>
+      <div class="row"><button class="btn ghost" id="pauseB">일시정지</button><button class="btn ghost" id="resetB">다시 시작</button></div>
+      <div class="keys">
+        <kbd>←</kbd> <kbd>→</kbd> 이동<br>
+        <kbd>↑</kbd> <kbd>X</kbd> 회전 · <kbd>Z</kbd> 반대 회전<br>
+        <kbd>↓</kbd> 천천히 내리기<br>
+        <kbd>Space</kbd> 바로 떨어뜨리기<br>
+        <kbd>C</kbd> 홀드 · <kbd>P</kbd> 일시정지
+      </div>
+    </div>
+  </div>
+
+  <div class="pad" aria-label="터치 조작">
+    <button data-a="left">◀<span class="lbl">왼쪽</span></button>
+    <button data-a="rot">⟳<span class="lbl">회전</span></button>
+    <button data-a="right">▶<span class="lbl">오른쪽</span></button>
+    <button data-a="hold">H<span class="lbl">홀드</span></button>
+    <button data-a="down">▼<span class="lbl">내리기</span></button>
+    <button data-a="drop" class="big" style="grid-column:span 2">⤓<span class="lbl">바로 떨어뜨리기</span></button>
+    <button data-a="pause">Ⅱ<span class="lbl">멈춤</span></button>
+  </div>
+</div>
+
+<script>
+{
+const COLS=10, ROWS=20, CELL=30;
+const SHAPES={
+  I:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  O:[[1,1],[1,1]],
+  T:[[0,1,0],[1,1,1],[0,0,0]],
+  S:[[0,1,1],[1,1,0],[0,0,0]],
+  Z:[[1,1,0],[0,1,1],[0,0,0]],
+  J:[[1,0,0],[1,1,1],[0,0,0]],
+  L:[[0,0,1],[1,1,1],[0,0,0]]
+};
+const COLORS={I:'#3fd6ff',O:'#ffd84a',T:'#b26bff',S:'#4fe07a',Z:'#ff5468',J:'#4a7dff',L:'#ff9a3c'};
+const LINE_PTS=[0,100,300,500,800];
+
+const $=id=>document.getElementById(id);
+const cv=$('board'), ctx=cv.getContext('2d');
+const nctx=$('next').getContext('2d'), hctx=$('hold').getContext('2d');
+const ov=$('ov'), ovT=$('ovT'), ovP=$('ovP'), ovB=$('ovB');
+
+let grid, cur, nextType, holdType, canHold, bag, score, lines, level, dropMs, acc, last, state='idle', clearing=null;
+let best=0;
+try{best=+localStorage.getItem('tetris-best')||0}catch(e){}
+$('hi').textContent=best;
+
+function newGrid(){return Array.from({length:ROWS},()=>Array(COLS).fill(null))}
+function fromBag(){
+  if(!bag||!bag.length){bag=Object.keys(SHAPES);for(let i=bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}}
+  return bag.pop();
+}
+function makePiece(t){const m=SHAPES[t].map(r=>r.slice());return {t,m,x:Math.floor((COLS-m[0].length)/2),y:t==='I'?-1:0}}
+function collide(m,x,y){
+  for(let r=0;r<m.length;r++)for(let c=0;c<m[r].length;c++){
+    if(!m[r][c])continue;
+    const gx=x+c, gy=y+r;
+    if(gx<0||gx>=COLS||gy>=ROWS)return true;
+    if(gy>=0&&grid[gy][gx])return true;
+  }
+  return false;
+}
+function rotated(m,dir){
+  const n=m.length, out=Array.from({length:n},()=>Array(n).fill(0));
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++){ if(dir>0)out[c][n-1-r]=m[r][c]; else out[n-1-c][r]=m[r][c]; }
+  return out;
+}
+function rotate(dir){
+  if(cur.t==='O')return;
+  const m=rotated(cur.m,dir);
+  for(const k of [0,-1,1,-2,2]){ if(!collide(m,cur.x+k,cur.y)){cur.m=m;cur.x+=k;return} }
+  if(!collide(m,cur.x,cur.y-1)){cur.m=m;cur.y-=1}
+}
+function move(dx){ if(!collide(cur.m,cur.x+dx,cur.y))cur.x+=dx }
+function softDrop(){
+  if(!collide(cur.m,cur.x,cur.y+1)){cur.y++;score+=1;updateHud();acc=0}
+  else lock();
+}
+function hardDrop(){
+  let d=0; while(!collide(cur.m,cur.x,cur.y+1)){cur.y++;d++}
+  score+=d*2; lock();
+}
+function ghostY(){let y=cur.y;while(!collide(cur.m,cur.x,y+1))y++;return y}
+function hold(){
+  if(!canHold)return;
+  const t=cur.t;
+  if(holdType){cur=makePiece(holdType)}else{cur=makePiece(nextType);nextType=fromBag()}
+  holdType=t; canHold=false; drawMini(hctx,holdType); drawMini(nctx,nextType);
+}
+function lock(){
+  let topOut=false;
+  cur.m.forEach((row,r)=>row.forEach((v,c)=>{ if(!v)return; const gy=cur.y+r; if(gy<0)topOut=true; else grid[gy][cur.x+c]=cur.t; }));
+  if(topOut){gameOver();return}
+  const full=[];
+  grid.forEach((row,r)=>{ if(row.every(Boolean))full.push(r) });
+  if(full.length){ clearing={rows:full,t:0}; } else spawn();
+}
+function finishClear(){
+  const n=clearing.rows.length;
+  grid=grid.filter((_,r)=>!clearing.rows.includes(r));
+  while(grid.length<ROWS)grid.unshift(Array(COLS).fill(null));
+  lines+=n; score+=LINE_PTS[n]*level;
+  level=Math.floor(lines/10)+1; dropMs=Math.max(90,800-(level-1)*70);
+  clearing=null; updateHud(); spawn();
+}
+function spawn(){
+  cur=makePiece(nextType); nextType=fromBag(); canHold=true; acc=0;
+  drawMini(nctx,nextType);
+  if(collide(cur.m,cur.x,cur.y))gameOver();
+}
+function updateHud(){
+  $('sc').textContent=score.toLocaleString('ko-KR');$('lv').textContent=level;$('ln').textContent=lines;
+}
+function showOv(t,p,b){ovT.textContent=t;ovP.textContent=p;ovB.textContent=b;ov.hidden=false;ovB.focus({preventScroll:true})}
+
+function start(){
+  grid=newGrid(); bag=null; score=0; lines=0; level=1; dropMs=800; holdType=null; clearing=null;
+  nextType=fromBag(); spawn(); updateHud(); drawMini(hctx,null);
+  state='play'; ov.hidden=true; last=performance.now(); acc=0;
+  $('pauseB').textContent='일시정지';
+}
+function togglePause(){
+  if(state==='play'){state='pause';$('pauseB').textContent='계속하기';showOv('일시정지','잠깐 쉬어가요','계속하기')}
+  else if(state==='pause'){state='play';$('pauseB').textContent='일시정지';ov.hidden=true;last=performance.now()}
+}
+function gameOver(){
+  state='over';
+  let msg='점수 '+score.toLocaleString('ko-KR')+'점';
+  if(score>best){best=score;$('hi').textContent=best.toLocaleString('ko-KR');msg+=' · 최고 기록!';try{localStorage.setItem('tetris-best',best)}catch(e){}}
+  showOv('게임 오버',msg,'다시 하기');
+}
+
+/* 그리기 */
+function cell(c,x,y,s,color,alpha){
+  c.globalAlpha=alpha??1;
+  c.fillStyle=color; c.fillRect(x+1,y+1,s-2,s-2);
+  c.fillStyle='#ffffff55'; c.fillRect(x+1,y+1,s-2,Math.max(2,s*.16));
+  c.fillStyle='#00000040'; c.fillRect(x+1,y+s-1-Math.max(2,s*.16),s-2,Math.max(2,s*.16));
+  c.globalAlpha=1;
+}
+function draw(){
+  ctx.fillStyle='#0b0a1c'; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle='#ffffff0d'; ctx.lineWidth=1;
+  for(let x=1;x<COLS;x++){ctx.beginPath();ctx.moveTo(x*CELL+.5,0);ctx.lineTo(x*CELL+.5,cv.height);ctx.stroke()}
+  for(let y=1;y<ROWS;y++){ctx.beginPath();ctx.moveTo(0,y*CELL+.5);ctx.lineTo(cv.width,y*CELL+.5);ctx.stroke()}
+  if(!grid)return;
+  grid.forEach((row,r)=>row.forEach((t,c)=>{ if(t)cell(ctx,c*CELL,r*CELL,CELL,COLORS[t]) }));
+  if(clearing){
+    const a=0.4+0.6*Math.abs(Math.sin(clearing.t/40));
+    ctx.fillStyle=`rgba(255,255,255,${a})`;
+    clearing.rows.forEach(r=>ctx.fillRect(0,r*CELL,cv.width,CELL));
+    return;
+  }
+  if(!cur||state==='over')return;
+  const gy=ghostY();
+  cur.m.forEach((row,r)=>row.forEach((v,c)=>{ if(v&&gy+r>=0){ ctx.strokeStyle=COLORS[cur.t]+'aa';ctx.lineWidth=2;ctx.strokeRect((cur.x+c)*CELL+3,(gy+r)*CELL+3,CELL-6,CELL-6) } }));
+  cur.m.forEach((row,r)=>row.forEach((v,c)=>{ if(v&&cur.y+r>=0)cell(ctx,(cur.x+c)*CELL,(cur.y+r)*CELL,CELL,COLORS[cur.t]) }));
+}
+function drawMini(c,t){
+  c.clearRect(0,0,120,90);
+  if(!t)return;
+  const m=SHAPES[t];
+  let minR=9,maxR=-1,minC=9,maxC=-1;
+  m.forEach((row,r)=>row.forEach((v,col)=>{ if(v){minR=Math.min(minR,r);maxR=Math.max(maxR,r);minC=Math.min(minC,col);maxC=Math.max(maxC,col)} }));
+  const s=22, w=(maxC-minC+1)*s, h=(maxR-minR+1)*s, ox=(120-w)/2, oy=(90-h)/2;
+  m.forEach((row,r)=>row.forEach((v,col)=>{ if(v)cell(c,ox+(col-minC)*s,oy+(r-minR)*s,s,COLORS[t]) }));
+}
+
+function loop(now){
+  const dt=now-(last||now); last=now;
+  if(state==='play'){
+    if(clearing){ clearing.t+=dt; if(clearing.t>260)finishClear(); }
+    else { acc+=dt; if(acc>=dropMs){acc=0; if(!collide(cur.m,cur.x,cur.y+1))cur.y++; else lock();} }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function act(a){
+  if(a==='pause'){ if(state==='play'||state==='pause')togglePause(); return }
+  if(state!=='play'||clearing)return;
+  if(a==='left')move(-1); else if(a==='right')move(1);
+  else if(a==='rot')rotate(1); else if(a==='ccw')rotate(-1);
+  else if(a==='down')softDrop(); else if(a==='drop')hardDrop();
+  else if(a==='hold')hold();
+}
+const KEYS={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'rot',KeyX:'rot',KeyZ:'ccw',ArrowDown:'down',Space:'drop',KeyC:'hold',KeyP:'pause',Escape:'pause'};
+document.addEventListener('keydown',e=>{
+  const a=KEYS[e.code];
+  if(!a)return;
+  if(e.target.tagName==='BUTTON'&&(e.code==='Space')&&!ov.hidden)return;
+  e.preventDefault();
+  act(a);
+});
+ovB.addEventListener('click',()=>{ if(state==='pause')togglePause(); else start(); });
+$('pauseB').addEventListener('click',e=>{act('pause');e.currentTarget.blur()});
+$('resetB').addEventListener('click',e=>{start();e.currentTarget.blur()});
+
+/* 터치 버튼: 누르고 있으면 반복 */
+document.querySelectorAll('.pad button').forEach(b=>{
+  const a=b.dataset.a; let t1=null,t2=null;
+  const stop=()=>{clearTimeout(t1);clearInterval(t2);t1=t2=null};
+  b.addEventListener('pointerdown',e=>{
+    e.preventDefault(); act(a);
+    if(['left','right','down'].includes(a)){ t1=setTimeout(()=>{t2=setInterval(()=>act(a),60)},180) }
+  });
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,stop));
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+});
+
+/* 보드 스와이프(모바일) */
+let sx=0,sy=0,st=0;
+cv.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=Date.now()},{passive:true});
+cv.addEventListener('touchend',e=>{
+  const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+  if(Math.abs(dx)<12&&Math.abs(dy)<12&&Date.now()-st<250){act('rot');return}
+  if(Math.abs(dx)>Math.abs(dy)){const n=Math.round(Math.abs(dx)/28)||1;for(let i=0;i<n;i++)act(dx>0?'right':'left')}
+  else if(dy>60)act('drop');
+});
+
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&state==='play')togglePause() });
+
+draw(); requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
